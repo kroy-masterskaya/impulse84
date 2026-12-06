@@ -23,6 +23,8 @@ int vm_run(Machine *vm, const Instruction *code, uint32_t count)
             *a %= ins.value;
             break;
         case JEQ: if (*a == ins.value) pc = ins.target; break;
+        case JEQR: if (*a == vm->reg[ins.b]) pc = ins.target; break;
+        case JLTR: if (*a < vm->reg[ins.b]) pc = ins.target; break;
         case JLT: if (*a < ins.value) pc = ins.target; break;
         case JMP: pc = ins.target; break;
         default: return 0;

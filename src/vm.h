@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 enum { VM_REGS = 16, VM_BUDGET = 256 };
-enum Opcode { HALT, SET, COPY, ADD, MOD, JEQ, JLT, JMP };
+enum Opcode { HALT, SET, COPY, ADD, MOD, JEQ, JEQR, JLTR, JLT, JMP };
 typedef struct { uint8_t op, a, b, target; int32_t value; } Instruction;
 typedef struct { int32_t reg[VM_REGS]; } Machine;
 

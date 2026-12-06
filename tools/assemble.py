@@ -4,11 +4,11 @@ import sys
 
 registers = (
     "MODE", "PLAYER", "ROW", "CELL", "HAZARD", "SCORE", "LIVES",
-    "MOVE", "ACTION", "BEAT", "RANDOM_CELL", "RANDOM_GAP", "TEMP"
+    "MOVE", "ACTION", "BEAT", "RANDOM_CELL", "RANDOM_GAP"
 )
 patterns = {
     "HALT": "", "SET": "av", "COPY": "ab", "ADD": "av", "MOD": "av",
-    "JEQ": "avt", "JLT": "avt", "JMP": "t",
+    "JEQ": "avt", "JEQR": "abt", "JLTR": "abt", "JLT": "avt", "JMP": "t",
 }
 source, destination = map(pathlib.Path, sys.argv[1:])
 labels = {}

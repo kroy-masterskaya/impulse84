@@ -1,0 +1,52 @@
+# Modes: 0 ready, 1 playing, 2 won, 3 lost.
+JEQ ACTION 1 start_requested
+JEQ MODE 1 playing
+HALT
+start_requested:
+JEQ MODE 1 playing
+SET MODE 1
+SET PLAYER 2
+SET SCORE 0
+SET LIVES 3
+JMP new_wave
+
+playing:
+JEQ MOVE -1 left
+JEQ MOVE 1 right
+JMP advance
+left:
+JEQ PLAYER 0 advance
+ADD PLAYER -1
+JMP advance
+right:
+JEQ PLAYER 4 advance
+ADD PLAYER 1
+
+advance:
+JEQ BEAT 0 done
+ADD ROW 1
+JLT ROW 8 done
+JEQR PLAYER CELL collect
+JEQR PLAYER HAZARD hit
+JMP new_wave
+collect:
+ADD SCORE 1
+JLT SCORE 8 new_wave
+SET MODE 2
+HALT
+hit:
+ADD LIVES -1
+JLT LIVES 1 lose
+JMP new_wave
+lose:
+SET MODE 3
+HALT
+new_wave:
+SET ROW 0
+COPY CELL RANDOM_CELL
+COPY HAZARD RANDOM_GAP
+# Draw from four lanes, then skip the energy cell's lane.
+JLTR HAZARD CELL done
+ADD HAZARD 1
+done:
+HALT
