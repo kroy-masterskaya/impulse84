@@ -66,11 +66,11 @@ static void render(Snapshot s)
         printf(" ");
         for (int lane = 0; lane < LANES; ++lane) {
             if (row == PLAYER_ROW && lane == s.lane)
-                printf("| \033[38;5;45m ▲ \033[0m ");
+                printf("| \033[38;5;45m A \033[0m ");
             else if (s.mode == PLAYING && row == s.row && lane == s.cell)
                 printf("| \033[38;5;82m + \033[0m ");
             else if (s.mode == PLAYING && row == s.row && lane == s.hazard)
-                printf("| \033[38;5;203m × \033[0m ");
+                printf("| \033[38;5;203m x \033[0m ");
             else printf("|  .  ");
         }
         printf("|\033[K\n");

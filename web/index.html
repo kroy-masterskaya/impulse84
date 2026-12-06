@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Импульс-84</title>
+<style>
+:root{color-scheme:dark;--ink:#d1ede9;--muted:#89aeae;--aqua:#65fbd9;--line:#25464c;--panel:#0b191f;--lime:#d8f981;--red:#ff8279}
+*{box-sizing:border-box}
+body{margin:0;background:#060f14;color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{width:min(980px,100% - 32px);margin:38px auto 28px}
+header{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:17px}
+h1{font:800 clamp(29px,6.6vw,56px)/1 ui-monospace,monospace;letter-spacing:-.08em;margin:0;color:var(--aqua)}
+header span{font:12px ui-monospace,monospace;color:var(--muted)}
+.panel{border:1px solid var(--line);background:var(--panel);padding:14px}
+.hud{display:flex;justify-content:space-between;align-items:center;font:700 14px ui-monospace,monospace;padding:4px 4px 13px}
+.hud output{color:var(--lime);padding-left:6px}
+.hud #lives{color:var(--red)}
+.field{position:relative;overflow:hidden;border:1px solid var(--line);isolation:isolate}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#09161e}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#061017bb;text-align:center;padding:12px}
+.overlay[hidden]{display:none}
+.overlay div{padding:18px 22px;background:#0b1c23;border:1px solid #477775;box-shadow:6px 6px #03090b;max-width:440px}
+h2{font:800 clamp(20px,4vw,36px)/1.1 ui-monospace,monospace;margin:0 0 8px;color:var(--aqua)}
+.overlay p{margin:0 0 16px;color:var(--ink)}
+button{cursor:pointer;background:#142b31;color:var(--ink);border:1px solid #477775;padding:10px 16px;font:700 inherit;min-height:44px;touch-action:manipulation}
+button:hover,button:focus-visible{border-color:var(--aqua);outline:2px solid transparent}
+#action{background:var(--aqua);color:#08221f;font-weight:750}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-top:12px}
+.keys{display:flex;gap:6px}
+kbd{font:13px ui-monospace,monospace;background:#16282f;border:1px solid var(--line);padding:3px 6px}
+footer p{margin:0;color:var(--muted)}
+@media(max-width:550px){main{margin-top:22px}.panel{padding:8px}header span{display:none}.overlay div{padding:10px 14px}.overlay p{font-size:13px;margin-bottom:8px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>ИМПУЛЬС‑84</h1><span>АРКАДА НА ПЯТИ ДОРОЖКАХ</span></header>
+<section class="panel" aria-label="Игра Импульс-84">
+<div class="hud"><span>ЭНЕРГИЯ <output id="score">0/8</output></span><span>ЖИЗНИ <output id="lives">3/3</output></span></div>
+<div class="field">
+<canvas id="screen" width="640" height="360" aria-label="Игровое поле"></canvas>
+<div class="overlay" id="overlay"><div>
+<h2 id="status">ВОССТАНОВИ СВЯЗЬ</h2>
+<p id="message">Собери 8 зелёных ячеек и избегай красных помех.</p>
+<button id="action" disabled>Начать игру</button>
+</div></div></div>
+<footer><p><kbd>←</kbd> <kbd>→</kbd> или <kbd>A</kbd> <kbd>D</kbd> · Движение &nbsp; <kbd>Пробел</kbd> · Старт</p>
+<div class="keys"><button type="button" id="left" aria-label="Влево">←</button><button type="button" id="right" aria-label="Вправо">→</button></div></footer>
+</section>
+</main>
+<script>
+"use strict";
+const binary = Uint8Array.from(atob("__IMPULSE_WASM__"), c => c.charCodeAt(0));
+const get = id => document.getElementById(id);
+const canvas = get("screen");
+const c = canvas.getContext("2d");
+const score = get("score"), lives = get("lives"), overlay = get("overlay");
+const status = get("status"), message = get("message"), action = get("action");
+const star = Array.from({length: 56}, (_,i) => [(i*97+21)%640,(i*53+13)%360]);
+const xOf = lane => 80 + lane*120, yOf = row => 38 + row*35;
+let api, currentMode = -1, lastTick = 0;
+const rect = (x,y,w,h,color) => {c.fillStyle=color;c.fillRect(x,y,w,h);};
+function draw() {
+  const view = new Int32Array(api.memory.buffer,api.web_state(),7);
+  const [mode, lane, row, cell, hazard, points, hearts] = view;
+  score.value = points + "/8";
+  lives.value = hearts + "/3";
+  rect(0,0,640,360,"#09161e");
+  for (const [x,y] of star) rect(x,y,2,2,"#253b4b");
+  for (let i=0;i<5;i++) {
+    rect(xOf(i)-47,22,94,320,i===lane?"#102c35":"#0c202a");
+    rect(xOf(i)-47,22,1,320,"#234652");
+    rect(xOf(i)+46,22,1,320,"#234652");
+    for(let j=40;j<335;j+=26) rect(xOf(i)-1,j,2,4,"#244550");
+  }
+  rect(34,318,572,2,"#37636a");
+  if(mode===1) {
+    const cy=yOf(row);
+    const fx=xOf(cell), hx=xOf(hazard);
+    rect(fx-22,cy-16,44,32,"#294a36");
+    rect(fx-12,cy-12,24,24,"#b7ef74");
+    rect(fx-3,cy-9,6,18,"#1d523b");
+    rect(fx-9,cy-3,18,6,"#1d523b");
+    rect(hx-21,cy-16,42,32,"#502b31");
+    rect(hx-12,cy-12,24,24,"#ff786e");
+    for(let i=0;i<12;i++){
+      rect(hx-8+i,cy-8+i,5,5,"#682e38");
+      rect(hx+3-i,cy-8+i,5,5,"#682e38");
+    }
+  }
+  const px=xOf(lane);
+  rect(px-18,312,36,13,"#65fbd9");
+  rect(px-12,306,24,12,"#65fbd9");
+  rect(px-5,300,10,16,"#c6fff0");
+  rect(px-13,325,8,7,"#25a6a7");
+  rect(px+5,325,8,7,"#25a6a7");
+  if(mode!==currentMode){
+    currentMode=mode;
+    overlay.hidden=mode===1;
+    status.textContent=mode===2?"СВЯЗЬ ВОССТАНОВЛЕНА":mode===3?"СИГНАЛ ПОТЕРЯН":"ВОССТАНОВИ СВЯЗЬ";
+    message.textContent=mode===2?"Энергия собрана. Передатчик снова в строю.":mode===3?"Помехи разрядили передатчик.":"Собери 8 зелёных ячеек и избегай красных помех.";
+    action.textContent=mode===0?"Начать игру":"Играть снова";
+  }
+}
+function step(move, start, beat) {
+  if(!api) return;
+  if(!api.web_step(move,start,beat)){
+    overlay.hidden=false;status.textContent="ОШИБКА ИГРЫ";message.textContent="Перезагрузи страницу.";
+    action.disabled=true;api=null;return;
+  }
+  draw();
+}
+function start() {if(currentMode!==1){lastTick=performance.now();step(0,1,0);}}
+function frame(now) {
+  if(api && currentMode===1 && now-lastTick>=210){lastTick=now;step(0,0,1);}
+  requestAnimationFrame(frame);
+}
+get("left").onclick=()=>step(-1,0,0);
+get("right").onclick=()=>step(1,0,0);
+action.onclick=start;
+window.addEventListener("keydown",event=>{
+  const key=event.key.toLowerCase();
+  if(["a","d","arrowleft","arrowright"," "].includes(key))event.preventDefault();
+  if(key===" "){if(!event.repeat)start();}
+  else if(key==="a"||key==="arrowleft")step(-1,0,0);
+  else if(key==="d"||key==="arrowright")step(1,0,0);
+});
+WebAssembly.instantiate(binary).then(({instance})=>{
+  api=instance.exports;
+  api.web_init(Date.now()>>>0);
+  action.disabled=false;draw();requestAnimationFrame(frame);
+}).catch(()=>{status.textContent="ОШИБКА ЗАПУСКА";message.textContent="Открой файл в современном браузере с поддержкой WebAssembly.";});
+</script>
+</body>
+</html>
