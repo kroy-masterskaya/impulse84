@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <time.h>
 
+enum { FALL_INTERVAL_MS = 210, VISIBLE_FALL_ROWS = 6 };
+
 #ifdef _WIN32
 #include <windows.h>
 #include <conio.h>
@@ -22,7 +24,8 @@ static int key(void)
     const int ext = _getch();
     return ext == 75 ? 'a' : ext == 77 ? 'd' : -2;
 }
-static void nap(void) { Sleep(16); }
+static uint64_t clock_ms(void) { return GetTickCount64(); }
+static void nap(void) { Sleep(8); }
 
 #else
 #include <termios.h>
@@ -55,23 +58,37 @@ static int key(void)
     if (read(STDIN_FILENO, seq, 2) != 2 || seq[0] != '[') return -2;
     return seq[1] == 'D' ? 'a' : seq[1] == 'C' ? 'd' : -2;
 }
-static void nap(void) { nanosleep(&(struct timespec){0, 16000000}, NULL); }
+static uint64_t clock_ms(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
+}
+static void nap(void) { nanosleep(&(struct timespec){0, 8000000}, NULL); }
 #endif
 
-static void render(Snapshot s)
+static int visible_row(Snapshot s, uint64_t tick_age_ms)
 {
-    printf("\033[3J\033[H\033[38;5;45m IMPULSE / 84\033[0m\033[K\n");
+    if (s.mode != PLAYING) return -1;
+    if (tick_age_ms >= FALL_INTERVAL_MS) tick_age_ms = FALL_INTERVAL_MS - 1;
+    const uint64_t progress = (uint64_t)s.row * FALL_INTERVAL_MS + tick_age_ms;
+    return (int)(progress * VISIBLE_FALL_ROWS / (PLAYER_ROW * FALL_INTERVAL_MS));
+}
+
+static void render(Snapshot s, int falling_row)
+{
+    printf("\033[H\033[38;5;45m IMPULSE / 84\033[0m\033[K\n");
     printf(" ENERGY %d/8       LIVES %d/3\033[K\n\n", s.score, s.lives);
-    for (int row = 0; row <= PLAYER_ROW; ++row) {
+    for (int row = 0; row <= VISIBLE_FALL_ROWS; ++row) {
         printf(" ");
         for (int lane = 0; lane < LANES; ++lane) {
-            if (row == PLAYER_ROW && lane == s.lane)
+            if (row == VISIBLE_FALL_ROWS && lane == s.lane)
                 printf("| \033[38;5;45m A \033[0m ");
-            else if (s.mode == PLAYING && row == s.row && lane == s.cell)
+            else if (row == falling_row && lane == s.cell)
                 printf("| \033[38;5;82m + \033[0m ");
-            else if (s.mode == PLAYING && row == s.row && lane == s.hazard)
+            else if (row == falling_row && lane == s.hazard)
                 printf("| \033[38;5;203m x \033[0m ");
-            else printf("|  .  ");
+            else printf("|     ");
         }
         printf("|\033[K\n");
     }
@@ -96,9 +113,11 @@ int main(int argc, char **argv)
     printf("\033[2J\033[?25l");
     Game game;
     game_init(&game, (uint32_t)time(NULL));
-    render(game_view(&game));
-    int quit = 0;
-    unsigned cycle = 0;
+    Snapshot state = game_view(&game);
+    int displayed_row = -1;
+    render(state, displayed_row);
+    uint64_t last_tick = clock_ms();
+    int quit = 0, status = 0;
     while (!quit) {
         int ch, move = 0, start = 0;
         while ((ch = key()) != -1) {
@@ -107,14 +126,26 @@ int main(int argc, char **argv)
             if (ch == ' ') start = 1;
             if (ch == 27 || ch == 'q' || ch == 'Q') quit = 1;
         }
-        int beat = ++cycle == 13;
-        if (beat) cycle = 0;
-        if (move || start || (beat && game_view(&game).mode == PLAYING)) {
-            if (!game_step(&game, move, start, beat)) { quit = 1; break; }
-            render(game_view(&game));
+        if (quit) break;
+        const uint64_t now = clock_ms();
+        const int beat = state.mode == PLAYING && now - last_tick >= FALL_INTERVAL_MS;
+        const int changed = move || start || beat;
+        if (changed) {
+            if (!game_step(&game, move, start, beat)) { status = 1; break; }
+            if (start && state.mode != PLAYING) last_tick = now;
+            if (beat) {
+                last_tick += FALL_INTERVAL_MS;
+                if (now - last_tick >= FALL_INTERVAL_MS) last_tick = now;
+            }
+            state = game_view(&game);
+        }
+        const int row = visible_row(state, now - last_tick);
+        if (changed || row != displayed_row) {
+            render(state, row);
+            displayed_row = row;
         }
         nap();
     }
     puts("\033[?25h\033[0m");
-    return 0;
+    return status;
 }
